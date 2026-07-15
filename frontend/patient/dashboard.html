@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Dashboard — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">U</span>
+                    <span class="user-name" id="user-name">Patient Name</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/patient/dashboard.html" class="active"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/patient/book.html"><span class="nav-icon">🩺</span> Book Appointment</a></li>
+                    <li><a href="/patient/appointments.html"><span class="nav-icon">📅</span> My Appointments</a></li>
+                </ul>
+                <div class="sidebar-section-title">Calendar Sync</div>
+                <div style="padding: 10px 16px;">
+                    <button id="connect-calendar-btn" class="btn btn-secondary btn-sm btn-block">🔗 Sync Google Calendar</button>
+                    <p id="calendar-status-text" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 8px; text-align: center;">Not Connected</p>
+                </div>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2 id="welcome-title">Welcome back!</h2>
+                        <p class="page-subtitle">Track your upcoming appointments, prescriptions, and health summaries.</p>
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card teal">
+                        <div class="stat-icon">📅</div>
+                        <div class="stat-value" id="stat-upcoming">0</div>
+                        <div class="stat-label">Upcoming Bookings</div>
+                    </div>
+                    <div class="stat-card purple">
+                        <div class="stat-icon">✅</div>
+                        <div class="stat-value" id="stat-completed">0</div>
+                        <div class="stat-label">Completed Consultations</div>
+                    </div>
+                    <div class="stat-card blue">
+                        <div class="stat-icon">💊</div>
+                        <div class="stat-value" id="stat-medications">0</div>
+                        <div class="stat-label">Active Medications</div>
+                    </div>
+                </div>
+
+                <h3>📅 Next Appointment</h3>
+                <div id="next-appointment-card" class="glass-card-static" style="margin-top: 16px; margin-bottom: 32px;">
+                    <p style="text-align: center; color: var(--text-muted);">Checking for upcoming appointments...</p>
+                </div>
+
+                <h3>💊 Active Medications & Reminders</h3>
+                <div class="table-wrapper" style="margin-top: 16px;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Medication Name</th>
+                                <th>Dosage</th>
+                                <th>Frequency</th>
+                                <th>Next Reminder</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="medications-table-body">
+                            <tr>
+                                <td colspan="5" style="text-align: center; color: var(--text-muted);">No active medication schedules found.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['patient'])) return;
+            setupNavbar();
+            loadPatientDashboard();
+            setupCalendarSync();
+        });
+
+        async function loadPatientDashboard() {
+            const user = getUser();
+            document.getElementById('welcome-title').textContent = `Welcome back, ${user.name}!`;
+
+            // Load appointments
+            const response = await apiGet('/patient/appointments');
+            if (response.error) {
+                showToast(response.error, 'error');
+                return;
+            }
+
+            const appointments = response.appointments || [];
+            
+            // Calculate stats
+            const upcoming = appointments.filter(a => a.status === 'booked');
+            const completed = appointments.filter(a => a.status === 'completed');
+            
+            document.getElementById('stat-upcoming').textContent = upcoming.length;
+            document.getElementById('stat-completed').textContent = completed.length;
+
+            // Next Appointment display
+            const nextApptCard = document.getElementById('next-appointment-card');
+            if (upcoming.length > 0) {
+                // Find nearest appointment
+                const nearest = upcoming.sort((a,b) => new Date(a.appointment_date + 'T' + a.start_time) - new Date(b.appointment_date + 'T' + b.start_time))[0];
+                nextApptCard.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-md);">
+                        <div>
+                            <h4 style="font-size: 1.2rem; color: var(--text-primary); margin-bottom: 8px;">Dr. ${nearest.doctor_name}</h4>
+                            <p style="color: var(--accent-teal); font-weight: 600; margin-bottom: 8px;">${nearest.doctor_specialisation}</p>
+                            <p style="font-size: 0.9rem; margin-bottom: 4px;">📅 ${formatDate(nearest.appointment_date)}</p>
+                            <p style="font-size: 0.9rem;">⏰ ${formatTime(nearest.start_time)} - ${formatTime(nearest.end_time)}</p>
+                        </div>
+                        <div style="display: flex; gap: var(--space-sm);">
+                            <a href="/patient/appointments.html?id=${nearest.id}" class="btn btn-primary btn-sm">View Details</a>
+                            <button onclick="cancelAppointment(${nearest.id})" class="btn btn-danger btn-sm">Cancel</button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                nextApptCard.innerHTML = `
+                    <div style="text-align: center; padding: 20px;">
+                        <p style="color: var(--text-muted); margin-bottom: 16px;">No upcoming appointments scheduled.</p>
+                        <a href="/patient/book.html" class="btn btn-primary btn-sm">Book an Appointment Now</a>
+                    </div>
+                `;
+            }
+
+            // Load medications from completed appointments
+            let medicationReminders = [];
+            for (const appt of completed) {
+                const details = await apiGet(`/patient/appointments/${appt.id}`);
+                if (details.appointment && details.appointment.medication_reminders) {
+                    medicationReminders = medicationReminders.concat(details.appointment.medication_reminders);
+                }
+            }
+
+            document.getElementById('stat-medications').textContent = medicationReminders.filter(r => r.is_active).length;
+
+            const medTable = document.getElementById('medications-table-body');
+            if (medicationReminders.length > 0) {
+                medTable.innerHTML = medicationReminders.map(rem => `
+                    <tr>
+                        <td style="font-weight: 600; color: var(--text-primary);">💊 ${rem.medication_name}</td>
+                        <td>${rem.dosage}</td>
+                        <td>${rem.frequency}</td>
+                        <td>${rem.next_reminder_at ? formatDateTime(rem.next_reminder_at) : 'N/A'}</td>
+                        <td><span class="badge ${rem.is_active ? 'badge-teal' : 'badge-coral'}">${rem.is_active ? 'Active' : 'Ended'}</span></td>
+                    </tr>
+                `).join('');
+            } else {
+                medTable.innerHTML = `
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">No medication schedules found.</td>
+                    </tr>
+                `;
+            }
+        }
+
+        async function cancelAppointment(id) {
+            if (!confirm('Are you sure you want to cancel this appointment?')) return;
+            const res = await apiPut(`/patient/appointments/${id}/cancel`);
+            if (res.error) {
+                showToast(res.error, 'error');
+            } else {
+                showToast('Appointment cancelled successfully', 'success');
+                loadPatientDashboard();
+            }
+        }
+
+        async function setupCalendarSync() {
+            const statusRes = await apiGet('/calendar/status');
+            const btn = document.getElementById('connect-calendar-btn');
+            const statusText = document.getElementById('calendar-status-text');
+
+            if (statusRes.connected) {
+                btn.textContent = '🔌 Disconnect Calendar';
+                btn.className = 'btn btn-danger btn-sm btn-block';
+                statusText.textContent = '✅ Connected to Google Calendar';
+                statusText.style.color = 'var(--accent-teal)';
+                
+                btn.onclick = async () => {
+                    if (confirm('Disconnect Google Calendar?')) {
+                        const res = await apiPost('/calendar/disconnect');
+                        if (res.error) showToast(res.error, 'error');
+                        else {
+                            showToast('Disconnected Calendar');
+                            setupCalendarSync();
+                        }
+                    }
+                };
+            } else {
+                btn.textContent = '🔗 Connect Google Calendar';
+                btn.className = 'btn btn-secondary btn-sm btn-block';
+                statusText.textContent = '❌ Calendar Sync Disabled';
+                statusText.style.color = 'var(--accent-coral)';
+
+                btn.onclick = async () => {
+                    const res = await apiGet('/calendar/connect');
+                    if (res.error) showToast(res.error, 'error');
+                    else if (res.auth_url) {
+                        window.location.href = res.auth_url;
+                    }
+                };
+            }
+        }
+    </script>
+</body>
+</html>

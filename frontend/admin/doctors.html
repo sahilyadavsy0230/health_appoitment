@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Doctors — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">A</span>
+                    <span class="user-name" id="user-name">Admin Portal</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/admin/dashboard.html"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/admin/doctors.html" class="active"><span class="nav-icon">👨‍⚕️</span> Manage Doctors</a></li>
+                    <li><a href="/admin/manage_leaves.html"><span class="nav-icon">⚠️</span> Doctor Leaves</a></li>
+                </ul>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2>👨‍⚕️ Doctor Directory</h2>
+                        <p class="page-subtitle">Add new credentials, edit consultation schedules, and suspend profiles.</p>
+                    </div>
+                    <button onclick="openCreateModal()" class="btn btn-primary">➕ Create Doctor Account</button>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Specialisation</th>
+                                <th>Fee (₹)</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="doctors-table-body">
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                                    Loading doctor registry...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Create/Edit Doctor Modal -->
+    <div id="doctor-modal" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modal-title">Create Doctor Profile</h3>
+                <button onclick="closeModal()" class="modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <form id="doctor-form">
+                    <input type="hidden" id="edit-doctor-id">
+                    
+                    <div class="form-group">
+                        <label class="form-label" for="doc-name">Full Name *</label>
+                        <input type="text" id="doc-name" class="form-input" placeholder="e.g. Sahil Yadav" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="doc-email">Email Address *</label>
+                        <input type="email" id="doc-email" class="form-input" placeholder="e.g. sahil@clinic.com" required>
+                    </div>
+
+                    <!-- Password field only for creation -->
+                    <div class="form-group" id="password-group">
+                        <label class="form-label" for="doc-password">Password *</label>
+                        <input type="password" id="doc-password" class="form-input" placeholder="••••••••" required>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md);">
+                        <div class="form-group">
+                            <label class="form-label" for="doc-spec">Specialisation *</label>
+                            <input type="text" id="doc-spec" class="form-input" placeholder="e.g. Cardiologist" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="doc-qualification">Qualification *</label>
+                            <input type="text" id="doc-qualification" class="form-input" placeholder="e.g. MBBS, MD" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md);">
+                        <div class="form-group">
+                            <label class="form-label" for="doc-start">Shift Start *</label>
+                            <input type="time" id="doc-start" class="form-input" value="09:00" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="doc-end">Shift End *</label>
+                            <input type="time" id="doc-end" class="form-input" value="17:00" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md);">
+                        <div class="form-group">
+                            <label class="form-label" for="doc-duration">Slot Duration (Min) *</label>
+                            <input type="number" id="doc-duration" class="form-input" value="30" min="10" max="120" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="doc-fee">Consultation Fee (₹)</label>
+                            <input type="number" id="doc-fee" class="form-input" value="500" min="0">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="doc-bio">Short Biography</label>
+                        <textarea id="doc-bio" class="form-textarea" style="min-height: 80px;" placeholder="Describe credentials or details..."></textarea>
+                    </div>
+
+                    <div class="form-group" id="active-group" style="display: none;">
+                        <label class="form-label" for="doc-active">Account Status</label>
+                        <select id="doc-active" class="form-select">
+                            <option value="true">Active</option>
+                            <option value="false">Deactivated</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" id="submit-btn" class="btn btn-primary btn-block" style="margin-top: 16px;">Save Doctor Profile</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        let isEditMode = false;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['admin'])) return;
+            setupNavbar();
+            loadDoctors();
+
+            document.getElementById('doctor-form').addEventListener('submit', handleSaveDoctor);
+        });
+
+        async function loadDoctors() {
+            const tbody = document.getElementById('doctors-table-body');
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;"><div class="spinner"></div></td></tr>';
+
+            const res = await apiGet('/admin/doctors');
+            if (res.error) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--accent-coral);">${res.error}</td></tr>`;
+                return;
+            }
+
+            const doctors = res.doctors || [];
+            if (doctors.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">No doctors registered yet.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = doctors.map(doc => `
+                <tr>
+                    <td style="font-weight: 600; color: var(--text-primary);">👨‍⚕️ Dr. ${doc.name}</td>
+                    <td>${doc.email}</td>
+                    <td>${doc.doctor_profile?.specialisation || 'N/A'}</td>
+                    <td>₹${doc.doctor_profile?.consultation_fee || '0'}</td>
+                    <td><span class="badge ${doc.is_active ? 'badge-teal' : 'badge-coral'}">${doc.is_active ? 'Active' : 'Suspended'}</span></td>
+                    <td>
+                        <div style="display: flex; gap: var(--space-sm);">
+                            <button onclick="openEditModal(${doc.id})" class="btn btn-secondary btn-sm">Edit</button>
+                            ${doc.is_active ? `
+                                <button onclick="deactivateDoctor(${doc.id})" class="btn btn-danger btn-sm">Deactivate</button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openCreateModal() {
+            isEditMode = false;
+            document.getElementById('modal-title').textContent = 'Create Doctor Profile';
+            document.getElementById('edit-doctor-id').value = '';
+            document.getElementById('doctor-form').reset();
+            
+            // Password is required for creation
+            document.getElementById('password-group').style.display = 'block';
+            document.getElementById('doc-password').setAttribute('required', 'required');
+            document.getElementById('active-group').style.display = 'none';
+
+            document.getElementById('doctor-modal').classList.add('active');
+        }
+
+        async function openEditModal(id) {
+            isEditMode = true;
+            document.getElementById('modal-title').textContent = 'Edit Doctor Profile';
+            document.getElementById('edit-doctor-id').value = id;
+            
+            // Fetch doctor detail
+            const res = await apiGet(`/admin/doctors/${id}`);
+            if (res.error) {
+                showToast(res.error, 'error');
+                return;
+            }
+
+            const doc = res.doctor;
+            document.getElementById('doc-name').value = doc.name;
+            document.getElementById('doc-email').value = doc.email;
+            
+            // Password not required during update
+            document.getElementById('password-group').style.display = 'none';
+            document.getElementById('doc-password').removeAttribute('required');
+            
+            const profile = doc.doctor_profile || {};
+            document.getElementById('doc-spec').value = profile.specialisation || '';
+            document.getElementById('doc-qualification').value = profile.qualification || '';
+            document.getElementById('doc-start').value = profile.working_hours_start || '09:00';
+            document.getElementById('doc-end').value = profile.working_hours_end || '17:00';
+            document.getElementById('doc-duration').value = profile.slot_duration_min || 30;
+            document.getElementById('doc-fee').value = profile.consultation_fee || 500;
+            document.getElementById('doc-bio').value = profile.bio || '';
+            
+            document.getElementById('doc-active').value = doc.is_active ? 'true' : 'false';
+            document.getElementById('active-group').style.display = 'block';
+
+            document.getElementById('doctor-modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('doctor-modal').classList.remove('active');
+        }
+
+        async function handleSaveDoctor(e) {
+            e.preventDefault();
+
+            const btn = document.getElementById('submit-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Saving...';
+
+            const payload = {
+                name: document.getElementById('doc-name').value.trim(),
+                email: document.getElementById('doc-email').value.trim(),
+                specialisation: document.getElementById('doc-spec').value.trim(),
+                qualification: document.getElementById('doc-qualification').value.trim(),
+                working_hours_start: document.getElementById('doc-start').value,
+                working_hours_end: document.getElementById('doc-end').value,
+                slot_duration_min: parseInt(document.getElementById('doc-duration').value),
+                consultation_fee: parseFloat(document.getElementById('doc-fee').value),
+                bio: document.getElementById('doc-bio').value.trim()
+            };
+
+            let res;
+            if (isEditMode) {
+                const id = document.getElementById('edit-doctor-id').value;
+                payload.is_active = document.getElementById('doc-active').value === 'true';
+                res = await apiPut(`/admin/doctors/${id}`, payload);
+            } else {
+                payload.password = document.getElementById('doc-password').value;
+                res = await apiPost('/admin/doctors', payload);
+            }
+
+            if (res.error) {
+                showToast(res.error, 'error');
+                btn.disabled = false;
+                btn.innerHTML = 'Save Doctor Profile';
+            } else {
+                showToast(isEditMode ? 'Doctor profile updated' : 'Doctor account created!', 'success');
+                closeModal();
+                loadDoctors();
+            }
+        }
+
+        async function deactivateDoctor(id) {
+            if (!confirm('Are you sure you want to deactivate this doctor account? Patients will no longer be able to schedule slots.')) return;
+            const res = await apiDelete(`/admin/doctors/${id}`);
+            if (res.error) showToast(res.error, 'error');
+            else {
+                showToast('Doctor account suspended');
+                loadDoctors();
+            }
+        }
+    </script>
+</body>
+</html>

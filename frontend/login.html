@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="auth-page">
+        <div class="auth-card glass-card animate-fade-in">
+            <div class="auth-header">
+                <a href="/" class="navbar-brand" style="justify-content: center; margin-bottom: 20px;">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <h2>Welcome Back</h2>
+                <p>Sign in to access your healthcare portal</p>
+            </div>
+
+            <form id="login-form">
+                <div class="form-group">
+                    <label class="form-label" for="login-email">Email Address</label>
+                    <input type="email" id="login-email" class="form-input" placeholder="name@domain.com" required>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 24px;">
+                    <label class="form-label" for="login-password">Password</label>
+                    <input type="password" id="login-password" class="form-input" placeholder="••••••••" required>
+                </div>
+
+                <button type="submit" id="login-btn" class="btn btn-primary btn-block">Sign In</button>
+            </form>
+
+            <div class="auth-footer">
+                Don't have an account? <a href="/register.html">Register here</a>
+            </div>
+
+            <!-- Premium Quick Login Panel -->
+            <div style="margin-top: 32px; border-top: 1px solid var(--border-glass); padding-top: 24px;">
+                <h4 style="text-align: center; font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px;">🔍 Quick Demo Login</h4>
+                <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                    <button type="button" onclick="fillAndSubmit('admin@healthcare.com', 'admin123')" class="btn btn-secondary btn-sm" style="justify-content: flex-start; gap: 8px;">
+                        🔑 <strong>Admin:</strong> admin@healthcare.com (admin123)
+                    </button>
+                    <button type="button" onclick="fillAndSubmit('doctor@healthcare.com', 'doctor123')" class="btn btn-secondary btn-sm" style="justify-content: flex-start; gap: 8px;">
+                        🩺 <strong>Doctor:</strong> doctor@healthcare.com (doctor123)
+                    </button>
+                    <button type="button" onclick="fillAndSubmit('patient@healthcare.com', 'patient123')" class="btn btn-secondary btn-sm" style="justify-content: flex-start; gap: 8px;">
+                        👤 <strong>Patient:</strong> patient@healthcare.com (patient123)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function fillAndSubmit(email, password) {
+            document.getElementById('login-email').value = email;
+            document.getElementById('login-password').value = password;
+            document.getElementById('login-form').dispatchEvent(new Event('submit'));
+        }
+    </script>
+
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+</body>
+</html>

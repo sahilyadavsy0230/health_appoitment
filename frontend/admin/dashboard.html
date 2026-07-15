@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">A</span>
+                    <span class="user-name" id="user-name">Admin Portal</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/admin/dashboard.html" class="active"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/admin/doctors.html"><span class="nav-icon">👨‍⚕️</span> Manage Doctors</a></li>
+                    <li><a href="/admin/manage_leaves.html"><span class="nav-icon">⚠️</span> Doctor Leaves</a></li>
+                </ul>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2>📊 Administrative Overview</h2>
+                        <p class="page-subtitle">Configure doctor directory registries, manage leaf absences, and review system stats.</p>
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card teal">
+                        <div class="stat-icon">👥</div>
+                        <div class="stat-value" id="stat-patients">0</div>
+                        <div class="stat-label">Total Patients</div>
+                    </div>
+                    <div class="stat-card purple">
+                        <div class="stat-icon">👨‍⚕️</div>
+                        <div class="stat-value" id="stat-doctors">0</div>
+                        <div class="stat-label">Registered Doctors</div>
+                    </div>
+                    <div class="stat-card blue">
+                        <div class="stat-icon">📅</div>
+                        <div class="stat-value" id="stat-appointments">0</div>
+                        <div class="stat-label">Total Bookings</div>
+                    </div>
+                    <div class="stat-card amber">
+                        <div class="stat-icon">⏳</div>
+                        <div class="stat-value" id="stat-pending">0</div>
+                        <div class="stat-label">Pending Visits</div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--space-xl); margin-top: 32px;">
+                    <!-- Quick action guides -->
+                    <div class="glass-card-static">
+                        <h3>🔑 Quick Configuration Guides</h3>
+                        <p style="margin-top: 8px; margin-bottom: 16px;">Perform common workflow setups with a single click:</p>
+                        <div style="display: flex; flex-direction: column; gap: var(--space-sm);">
+                            <a href="/admin/doctors.html" class="btn btn-primary btn-sm" style="justify-content: flex-start;">➕ Create New Doctor Account</a>
+                            <a href="/admin/manage_leaves.html" class="btn btn-secondary btn-sm" style="justify-content: flex-start;">📅 Mark Calendar Leave & Send Alerts</a>
+                        </div>
+                    </div>
+
+                    <!-- Environment Check -->
+                    <div class="glass-card-static">
+                        <h3>⚙️ System Integrations</h3>
+                        <div style="margin-top: 16px; display: flex; flex-direction: column; gap: var(--space-md);">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span>LLM API (Groq)</span>
+                                <span class="badge badge-success">Online</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span>SMTP Mail Queue</span>
+                                <span class="badge badge-teal">Ready</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span>Bidirectional Google Calendar</span>
+                                <span class="badge badge-blue">Connected</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['admin'])) return;
+            setupNavbar();
+            loadAdminStats();
+        });
+
+        async function loadAdminStats() {
+            const res = await apiGet('/admin/stats');
+            if (res.error) {
+                showToast(res.error, 'error');
+                return;
+            }
+
+            const stats = res.stats || {};
+            document.getElementById('stat-patients').textContent = stats.total_patients;
+            document.getElementById('stat-doctors').textContent = stats.total_doctors;
+            document.getElementById('stat-appointments').textContent = stats.total_appointments;
+            document.getElementById('stat-pending').textContent = stats.pending_appointments;
+        }
+    </script>
+</body>
+</html>

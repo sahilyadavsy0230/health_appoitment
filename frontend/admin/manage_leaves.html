@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Leaves — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">A</span>
+                    <span class="user-name" id="user-name">Admin Portal</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/admin/dashboard.html"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/admin/doctors.html"><span class="nav-icon">👨‍⚕️</span> Manage Doctors</a></li>
+                    <li><a href="/admin/manage_leaves.html" class="active"><span class="nav-icon">⚠️</span> Doctor Leaves</a></li>
+                </ul>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2>⚠️ Doctor Leaves & Absences</h2>
+                        <p class="page-subtitle">Schedule absence days, cancel conflicting bookings, and alert patients.</p>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: var(--space-xl);">
+                    <!-- Schedule leave form -->
+                    <div>
+                        <div class="glass-card-static">
+                            <h3>Schedule Leave Absence</h3>
+                            <form id="leave-form" style="margin-top: 16px;">
+                                <div class="form-group">
+                                    <label class="form-label" for="leave-doctor">Select Doctor *</label>
+                                    <select id="leave-doctor" class="form-select" required>
+                                        <option value="">Choose a doctor...</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="leave-date">Leave Date *</label>
+                                    <input type="date" id="leave-date" class="form-input" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="leave-reason">Reason / Description</label>
+                                    <input type="text" id="leave-reason" class="form-input" placeholder="e.g. Medical Conference">
+                                </div>
+
+                                <button type="submit" id="submit-btn" class="btn btn-danger btn-block" style="margin-top: 16px;">Schedule Leave (Alert Patients)</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Leave list -->
+                    <div>
+                        <div class="glass-card-static">
+                            <h3 id="leaves-list-title">Select a doctor to view scheduled leave days</h3>
+                            <div class="table-wrapper" style="margin-top: 16px;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Reason</th>
+                                            <th>Scheduled</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="leaves-table-body">
+                                        <tr>
+                                            <td colspan="4" style="text-align: center; color: var(--text-muted);">No leaves listed. Please select a doctor.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['admin'])) return;
+            setupNavbar();
+            loadDoctorDropdown();
+
+            // Set minimum date picker to today
+            const dateInput = document.getElementById('leave-date');
+            const today = new Date().toISOString().split('T')[0];
+            dateInput.min = today;
+
+            // Load leave history when doctor changes
+            const docSelect = document.getElementById('leave-doctor');
+            docSelect.addEventListener('change', (e) => {
+                const id = e.target.value;
+                if (id) {
+                    const name = docSelect.options[docSelect.selectedIndex].text;
+                    document.getElementById('leaves-list-title').textContent = `Leave Absences for ${name}`;
+                    loadLeaves(id);
+                } else {
+                    document.getElementById('leaves-list-title').textContent = 'Select a doctor to view scheduled leave days';
+                    document.getElementById('leaves-table-body').innerHTML = `
+                        <tr>
+                            <td colspan="4" style="text-align: center; color: var(--text-muted);">No leaves listed. Please select a doctor.</td>
+                        </tr>
+                    `;
+                }
+            });
+
+            document.getElementById('leave-form').addEventListener('submit', handleAddLeave);
+        });
+
+        async function loadDoctorDropdown() {
+            const res = await apiGet('/admin/doctors');
+            if (res.doctors) {
+                const select = document.getElementById('leave-doctor');
+                // Filter only active doctors
+                res.doctors.filter(d => d.is_active).forEach(doc => {
+                    const opt = document.createElement('option');
+                    opt.value = doc.id;
+                    opt.textContent = `Dr. ${doc.name} (${doc.doctor_profile?.specialisation || 'General'})`;
+                    select.appendChild(opt);
+                });
+            }
+        }
+
+        async function loadLeaves(doctorId) {
+            const tbody = document.getElementById('leaves-table-body');
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align: center;"><div class="spinner"></div></td></tr>';
+
+            const res = await apiGet(`/admin/doctors/${doctorId}/leave`);
+            if (res.error) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--accent-coral);">${res.error}</td></tr>`;
+                return;
+            }
+
+            const leaves = res.leave_days || [];
+            if (leaves.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No leave days scheduled.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = leaves.map(leave => `
+                <tr>
+                    <td style="font-weight: 600; color: var(--text-primary);">⚠️ ${formatDate(leave.leave_date)}</td>
+                    <td>${leave.reason || 'None specified'}</td>
+                    <td>${formatDateTime(leave.created_at)}</td>
+                    <td>
+                        <button onclick="removeLeave(${doctorId}, ${leave.id})" class="btn btn-secondary btn-sm">Remove</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function handleAddLeave(e) {
+            e.preventDefault();
+
+            const doctorId = document.getElementById('leave-doctor').value;
+            const leaveDate = document.getElementById('leave-date').value;
+            const reason = document.getElementById('leave-reason').value.trim();
+            const btn = document.getElementById('submit-btn');
+
+            if (!doctorId || !leaveDate) {
+                showToast('Please specify all details', 'error');
+                return;
+            }
+
+            if (!confirm('Marking this leave day will cancel conflicting bookings for this date and notify patients. Proceed?')) {
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Cancelling conflicts & notifying patients...';
+
+            const res = await apiPost(`/admin/doctors/${doctorId}/leave`, {
+                leave_date: leaveDate,
+                reason: reason
+            });
+
+            btn.disabled = false;
+            btn.innerHTML = 'Schedule Leave (Alert Patients)';
+
+            if (res.error) {
+                showToast(res.error, 'error');
+            } else {
+                showToast(res.message, 'success');
+                document.getElementById('leave-date').value = '';
+                document.getElementById('leave-reason').value = '';
+                loadLeaves(doctorId);
+            }
+        }
+
+        async function removeLeave(doctorId, leaveId) {
+            if (!confirm('Are you sure you want to remove this leave day?')) return;
+            const res = await apiDelete(`/admin/doctors/${doctorId}/leave/${leaveId}`);
+            if (res.error) showToast(res.error, 'error');
+            else {
+                showToast('Leave day removed successfully');
+                loadLeaves(doctorId);
+            }
+        }
+    </script>
+</body>
+</html>

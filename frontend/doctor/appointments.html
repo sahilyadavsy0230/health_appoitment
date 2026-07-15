@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Schedule — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">D</span>
+                    <span class="user-name" id="user-name">Dr. Name</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/doctor/dashboard.html"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/doctor/appointments.html" class="active"><span class="nav-icon">📅</span> Manage Schedule</a></li>
+                </ul>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2>📅 Schedule Manager</h2>
+                        <p class="page-subtitle">Track, filter, and review bookings across status tiers.</p>
+                    </div>
+                </div>
+
+                <div class="glass-card-static" style="margin-bottom: 32px;">
+                    <div class="filter-bar">
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;">
+                            <label class="form-label" for="filter-date">Select Date</label>
+                            <input type="date" id="filter-date" class="form-input">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;">
+                            <label class="form-label" for="filter-status">Status</label>
+                            <select id="filter-status" class="form-select">
+                                <option value="">All Statuses</option>
+                                <option value="booked">Booked (Upcoming)</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                        <button onclick="loadAppointments()" class="btn btn-primary" style="margin-top: 24px;">Filter</button>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Patient Name</th>
+                                <th>Date</th>
+                                <th>Time Slot</th>
+                                <th>Urgency</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="appointments-list">
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                                    Loading schedule dataset...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Expanded Details Container -->
+                <div id="details-section" class="animate-fade-in" style="margin-top: 48px; display: none;">
+                    <hr class="divider">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+                        <h3>📋 Consultation Records</h3>
+                        <button onclick="document.getElementById('details-section').style.display='none'" class="btn btn-secondary btn-sm">Close Panel</button>
+                    </div>
+                    <div id="details-content"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['doctor'])) return;
+            setupNavbar();
+            
+            // Default filter date to today
+            document.getElementById('filter-date').value = new Date().toISOString().split('T')[0];
+            loadAppointments();
+        });
+
+        async function loadAppointments() {
+            const dateVal = document.getElementById('filter-date').value;
+            const statusVal = document.getElementById('filter-status').value;
+            
+            const tbody = document.getElementById('appointments-list');
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;"><div class="spinner"></div></td></tr>';
+
+            let endpoint = `/doctor/appointments?date=${dateVal}`;
+            if (statusVal) endpoint += `&status=${statusVal}`;
+
+            const res = await apiGet(endpoint);
+            if (res.error) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--accent-coral);">${res.error}</td></tr>`;
+                return;
+            }
+
+            const appts = res.appointments || [];
+            if (appts.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                            No appointments found for the selected criteria.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = appts.map(appt => `
+                <tr>
+                    <td style="font-weight: 600; color: var(--text-primary);">👤 ${appt.patient_name}</td>
+                    <td>${formatDate(appt.appointment_date)}</td>
+                    <td>${formatTime(appt.start_time)} - ${formatTime(appt.end_time)}</td>
+                    <td>${getUrgencyBadge(appt.urgency_level)}</td>
+                    <td>${getStatusBadge(appt.status)}</td>
+                    <td>
+                        <div style="display: flex; gap: var(--space-sm);">
+                            <button onclick="viewDetails(${appt.id})" class="btn btn-secondary btn-sm">Review File</button>
+                            ${appt.status === 'booked' ? `
+                                <a href="/doctor/post_visit.html?id=${appt.id}" class="btn btn-primary btn-sm">Consultation Notes</a>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function viewDetails(id) {
+            const container = document.getElementById('details-section');
+            const content = document.getElementById('details-content');
+            
+            container.style.display = 'block';
+            content.innerHTML = '<div style="text-align: center;"><div class="spinner"></div></div>';
+            container.scrollIntoView({ behavior: 'smooth' });
+
+            const res = await apiGet(`/doctor/appointments/${id}`);
+            if (res.error) {
+                showToast(res.error, 'error');
+                container.style.display = 'none';
+                return;
+            }
+
+            const appt = res.appointment;
+            const preData = appt.pre_visit_data || {};
+            const postData = appt.post_visit_data || {};
+
+            content.innerHTML = `
+                <div class="appointment-detail">
+                    <div>
+                        <div class="glass-card-static">
+                            <h4 style="margin-bottom: 16px; color: var(--accent-teal);">Patient Profile</h4>
+                            <div class="detail-field"><div class="detail-label">Name</div><div class="detail-value">${appt.patient_name}</div></div>
+                            <div class="detail-field"><div class="detail-label">Email</div><div class="detail-value">${appt.patient_email || 'N/A'}</div></div>
+                            <div class="detail-field"><div class="detail-label">Symptoms Narrated</div><div class="detail-value">${appt.symptoms_text || 'No description'}</div></div>
+                        </div>
+
+                        ${appt.status === 'completed' ? `
+                            <div class="glass-card-static" style="margin-top: 24px;">
+                                <h4 style="margin-bottom: 16px; color: var(--accent-purple);">Submitted Diagnosis Notes</h4>
+                                <div class="detail-field"><div class="detail-label">Clinical Observations</div><div class="detail-value">${appt.post_visit_notes}</div></div>
+                                <div class="detail-field"><div class="detail-label">Prescription Details</div><div class="detail-value">${appt.prescription || 'None'}</div></div>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <div>
+                        <div class="summary-card pre-visit">
+                            <div class="summary-header pre-visit">
+                                <div style="font-size: 1.5rem;">🧠</div>
+                                <div>
+                                    <h4 style="color: var(--text-primary); text-transform: none; margin: 0;">AI Pre-Visit Assessment</h4>
+                                    <p style="font-size: 0.8rem; margin: 0; color: var(--text-muted);">Urgency Analysis</p>
+                                </div>
+                            </div>
+                            <div class="summary-body">
+                                <div class="summary-item">
+                                    <h4>🚨 Urgency Indicator</h4>
+                                    ${getUrgencyBadge(appt.urgency_level)}
+                                </div>
+                                <div class="summary-item">
+                                    <h4>🎯 Chief Complaint</h4>
+                                    <p>${preData.chief_complaint || 'N/A'}</p>
+                                </div>
+                                <div class="summary-item">
+                                    <h4>📄 AI Diagnostic Narrative</h4>
+                                    <p>${preData.summary || 'N/A'}</p>
+                                </div>
+                                ${preData.suggested_questions ? `
+                                    <div class="summary-item">
+                                        <h4>💡 Suggested Doctor Questions</h4>
+                                        <ul>
+                                            ${preData.suggested_questions.map(q => `<li>${q}</li>`).join('')}
+                                        </ul>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        ${appt.status === 'completed' && postData.summary ? `
+                            <div class="summary-card post-visit" style="margin-top: 24px;">
+                                <div class="summary-header post-visit">
+                                    <div style="font-size: 1.5rem;">📋</div>
+                                    <div>
+                                        <h4 style="color: var(--text-primary); text-transform: none; margin: 0;">AI Post-Visit Summary</h4>
+                                        <p style="font-size: 0.8rem; margin: 0; color: var(--text-muted);">Patient-Friendly Output</p>
+                                    </div>
+                                </div>
+                                <div class="summary-body">
+                                    <div class="summary-item">
+                                        <h4>📋 Summary</h4>
+                                        <p>${postData.summary}</p>
+                                    </div>
+                                    <div class="summary-item">
+                                        <h4>📋 Schedule</h4>
+                                        <p>${postData.medication_schedule || 'None'}</p>
+                                    </div>
+                                    <div class="summary-item">
+                                        <h4>📋 Follow-Up steps</h4>
+                                        <p>${postData.follow_up_steps || 'None'}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>

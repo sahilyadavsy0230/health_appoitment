@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Appointments — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">U</span>
+                    <span class="user-name" id="user-name">Patient Name</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/patient/dashboard.html"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/patient/book.html"><span class="nav-icon">🩺</span> Book Appointment</a></li>
+                    <li><a href="/patient/appointments.html" class="active"><span class="nav-icon">📅</span> My Appointments</a></li>
+                </ul>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2>📅 Consultation Archives</h2>
+                        <p class="page-subtitle">View active bookings, clinical summaries, and treatment guidelines.</p>
+                    </div>
+                </div>
+
+                <div class="tab-nav">
+                    <button class="tab-btn active" onclick="switchTab('active')">Upcoming Visitiations</button>
+                    <button class="tab-btn" onclick="switchTab('completed')">Completed Visits</button>
+                    <button class="tab-btn" onclick="switchTab('cancelled')">Cancelled Visits</button>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Doctor</th>
+                                <th>Date</th>
+                                <th>Time Slot</th>
+                                <th>Urgency</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="appointments-list">
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                                    Loading your scheduled visits...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Appointment Details Area -->
+                <div id="details-section" class="animate-fade-in" style="margin-top: 48px; display: none;">
+                    <hr class="divider">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+                        <h3>📋 Consultation Details</h3>
+                        <button onclick="document.getElementById('details-section').style.display='none'" class="btn btn-secondary btn-sm">Close Panel</button>
+                    </div>
+                    
+                    <div id="details-content"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Reschedule Modal -->
+    <div id="reschedule-modal" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>Reschedule Appointment</h3>
+                <button onclick="closeRescheduleModal()" class="modal-close">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label" for="resched-date">Select New Date</label>
+                    <input type="date" id="resched-date" class="form-input" required>
+                </div>
+                <div id="resched-slots-section" style="margin-top: 24px; display: none;">
+                    <label class="form-label">Available Slots</label>
+                    <div id="resched-slots-container" class="slots-grid"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        let allAppointments = [];
+        let currentTab = 'active';
+        let reschedDoctorId = null;
+        let reschedApptId = null;
+        let reschedDate = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['patient'])) return;
+            setupNavbar();
+            loadAppointments();
+
+            // Set minimum date for reschedule date picker
+            const dateInput = document.getElementById('resched-date');
+            const today = new Date().toISOString().split('T')[0];
+            dateInput.min = today;
+
+            // Date picker change handler for rescheduling
+            dateInput.addEventListener('change', (e) => {
+                reschedDate = e.target.value;
+                if (reschedDate && reschedDoctorId) {
+                    loadRescheduleSlots(reschedDoctorId, reschedDate);
+                }
+            });
+
+            // If query parameter ID is present, load details immediately
+            const params = new URLSearchParams(window.location.search);
+            const detailId = params.get('id');
+            if (detailId) {
+                setTimeout(() => viewDetails(detailId), 500);
+            }
+        });
+
+        async function loadAppointments() {
+            const res = await apiGet('/patient/appointments');
+            if (res.error) {
+                showToast(res.error, 'error');
+                return;
+            }
+            allAppointments = res.appointments || [];
+            renderTable();
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.textContent.toLowerCase().includes(tab)) btn.classList.add('active');
+            });
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('appointments-list');
+            let filtered = [];
+
+            if (currentTab === 'active') {
+                filtered = allAppointments.filter(a => a.status === 'booked');
+            } else if (currentTab === 'completed') {
+                filtered = allAppointments.filter(a => a.status === 'completed');
+            } else {
+                filtered = allAppointments.filter(a => a.status === 'cancelled');
+            }
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px;">
+                            No appointments found in this section.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(appt => `
+                <tr>
+                    <td style="font-weight: 600; color: var(--text-primary);">Dr. ${appt.doctor_name}</td>
+                    <td>${formatDate(appt.appointment_date)}</td>
+                    <td>${formatTime(appt.start_time)} - ${formatTime(appt.end_time)}</td>
+                    <td>${getUrgencyBadge(appt.urgency_level)}</td>
+                    <td>${getStatusBadge(appt.status)}</td>
+                    <td>
+                        <div style="display: flex; gap: var(--space-sm);">
+                            <button onclick="viewDetails(${appt.id})" class="btn btn-secondary btn-sm">View Summary</button>
+                            ${appt.status === 'booked' ? `
+                                <button onclick="openReschedule(${appt.id}, ${appt.doctor_id})" class="btn btn-secondary btn-sm" style="color: var(--accent-teal);">Reschedule</button>
+                                <button onclick="cancelAppointment(${appt.id})" class="btn btn-danger btn-sm">Cancel</button>
+                            ` : ''}
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        async function viewDetails(id) {
+            const container = document.getElementById('details-section');
+            const content = document.getElementById('details-content');
+            
+            container.style.display = 'block';
+            content.innerHTML = '<div style="text-align: center;"><div class="spinner"></div></div>';
+            
+            // Scroll to details
+            container.scrollIntoView({ behavior: 'smooth' });
+
+            const res = await apiGet(`/patient/appointments/${id}`);
+            if (res.error) {
+                showToast(res.error, 'error');
+                container.style.display = 'none';
+                return;
+            }
+
+            const appt = res.appointment;
+            const preData = appt.pre_visit_data || {};
+            const postData = appt.post_visit_data || {};
+
+            let medicationsHtml = '';
+            if (appt.medication_reminders && appt.medication_reminders.length > 0) {
+                medicationsHtml = `
+                    <div class="summary-item">
+                        <h4>📅 Medication Schedule</h4>
+                        <ul>
+                            ${appt.medication_reminders.map(rem => `
+                                <li><strong>💊 ${rem.medication_name}</strong> — ${rem.dosage} (${rem.frequency}) [Next: ${rem.next_reminder_at ? formatDateTime(rem.next_reminder_at) : 'Ended'}]</li>
+                            `).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+
+            content.innerHTML = `
+                <div class="appointment-detail">
+                    <div>
+                        <div class="glass-card-static">
+                            <h4 style="margin-bottom: 16px; color: var(--accent-teal);">General Information</h4>
+                            <div class="detail-field"><div class="detail-label">Doctor</div><div class="detail-value">Dr. ${appt.doctor_name} (${appt.doctor_specialisation})</div></div>
+                            <div class="detail-field"><div class="detail-label">Date & Time</div><div class="detail-value">${formatDate(appt.appointment_date)} at ${formatTime(appt.start_time)} - ${formatTime(appt.end_time)}</div></div>
+                            <div class="detail-field"><div class="detail-label">Symptoms Provided</div><div class="detail-value">${appt.symptoms_text || 'No description'}</div></div>
+                        </div>
+
+                        ${appt.status === 'completed' ? `
+                            <div class="summary-card post-visit" style="margin-top: 24px;">
+                                <div class="summary-header post-visit">
+                                    <div style="font-size: 1.5rem;">👨‍⚕️</div>
+                                    <div>
+                                        <h4 style="color: var(--text-primary); text-transform: none; margin: 0; font-size: 1.1rem;">Post-Visit Guidelines</h4>
+                                        <p style="font-size: 0.8rem; margin: 0; color: var(--text-muted);">Patient-friendly notes generated by AI from clinical inputs</p>
+                                    </div>
+                                </div>
+                                <div class="summary-body">
+                                    <div class="summary-item">
+                                        <h4>📋 Diagnosis & Summary</h4>
+                                        <p>${postData.summary || appt.post_visit_notes}</p>
+                                    </div>
+                                    ${postData.medication_schedule ? `
+                                        <div class="summary-item">
+                                            <h4>📋 Medication Schedule</h4>
+                                            <p>${postData.medication_schedule}</p>
+                                        </div>
+                                    ` : ''}
+                                    ${postData.follow_up_steps ? `
+                                        <div class="summary-item">
+                                            <h4>📋 Follow-Up Instructions</h4>
+                                            <p>${postData.follow_up_steps}</p>
+                                        </div>
+                                    ` : ''}
+                                    ${postData.lifestyle_advice ? `
+                                        <div class="summary-item">
+                                            <h4>📋 Lifestyle Advice</h4>
+                                            <p>${postData.lifestyle_advice}</p>
+                                        </div>
+                                    ` : ''}
+                                    ${medicationsHtml}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <div>
+                        <div class="summary-card pre-visit">
+                            <div class="summary-header pre-visit">
+                                <div style="font-size: 1.5rem;">🧠</div>
+                                <div>
+                                    <h4 style="color: var(--text-primary); text-transform: none; margin: 0; font-size: 1.1rem;">Pre-Visit AI Summary</h4>
+                                    <p style="font-size: 0.8rem; margin: 0; color: var(--text-muted);">Triaged urgency assessment for clinic staff</p>
+                                </div>
+                            </div>
+                            <div class="summary-body">
+                                <div class="summary-item">
+                                    <h4>🚨 Urgency Indicator</h4>
+                                    ${getUrgencyBadge(appt.urgency_level)}
+                                </div>
+                                <div class="summary-item">
+                                    <h4>🎯 Chief Complaint</h4>
+                                    <p>${preData.chief_complaint || 'N/A'}</p>
+                                </div>
+                                <div class="summary-item">
+                                    <h4>📄 AI Diagnostic Narrative</h4>
+                                    <p>${preData.summary || 'Summary processing...'}</p>
+                                </div>
+                                ${preData.suggested_questions ? `
+                                    <div class="summary-item">
+                                        <h4>💡 Suggested Doctor Questions</h4>
+                                        <ul>
+                                            ${preData.suggested_questions.map(q => `<li>${q}</li>`).join('')}
+                                        </ul>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function cancelAppointment(id) {
+            if (!confirm('Are you sure you want to cancel this appointment? The calendar entry will also be deleted.')) return;
+            const res = await apiPut(`/patient/appointments/${id}/cancel`);
+            if (res.error) showToast(res.error, 'error');
+            else {
+                showToast('Appointment successfully cancelled', 'success');
+                loadAppointments();
+            }
+        }
+
+        // --- Reschedule Flow ---
+        function openReschedule(apptId, doctorId) {
+            reschedApptId = apptId;
+            reschedDoctorId = doctorId;
+            reschedDate = null;
+            
+            document.getElementById('resched-date').value = '';
+            document.getElementById('resched-slots-section').style.display = 'none';
+            document.getElementById('resched-slots-container').innerHTML = '';
+            
+            document.getElementById('reschedule-modal').classList.add('active');
+        }
+
+        function closeRescheduleModal() {
+            document.getElementById('reschedule-modal').classList.remove('active');
+        }
+
+        async function loadRescheduleSlots(doctorId, dateStr) {
+            const container = document.getElementById('resched-slots-container');
+            const section = document.getElementById('resched-slots-section');
+            
+            container.innerHTML = '<p style="text-align: center; color: var(--text-muted); grid-column: 1/-1;">Checking slots...</p>';
+            section.style.display = 'block';
+
+            const res = await apiGet(`/patient/doctors/${doctorId}/slots?date=${dateStr}`);
+            if (res.error) {
+                container.innerHTML = `<p style="text-align: center; color: var(--accent-coral); grid-column: 1/-1;">${res.error}</p>`;
+                return;
+            }
+
+            if (res.is_leave) {
+                container.innerHTML = `<p style="text-align: center; color: var(--accent-coral); grid-column: 1/-1;">Doctor is on leave this date.</p>`;
+                return;
+            }
+
+            const slots = res.slots || [];
+            if (slots.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: var(--text-muted); grid-column: 1/-1;">No open slots.</p>';
+                return;
+            }
+
+            container.innerHTML = slots.map(slot => `
+                <button class="slot-btn ${slot.available ? '' : 'slot-unavailable'}" 
+                        ${slot.available ? '' : 'disabled'}
+                        onclick="confirmReschedule('${slot.start_time}')">
+                    ${formatTime(slot.start_time)}
+                </button>
+            `).join('');
+        }
+
+        async function confirmReschedule(startTime) {
+            if (!confirm(`Reschedule appointment to ${formatDate(reschedDate)} at ${formatTime(startTime)}?`)) return;
+
+            const res = await apiPut(`/patient/appointments/${reschedApptId}/reschedule`, {
+                date: reschedDate,
+                start_time: startTime
+            });
+
+            if (res.error) {
+                showToast(res.error, 'error');
+            } else {
+                showToast('Appointment rescheduled and calendars synced!', 'success');
+                closeRescheduleModal();
+                loadAppointments();
+            }
+        }
+    </script>
+</body>
+</html>

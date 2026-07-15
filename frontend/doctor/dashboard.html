@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">D</span>
+                    <span class="user-name" id="user-name">Dr. Name</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/doctor/dashboard.html" class="active"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/doctor/appointments.html"><span class="nav-icon">📅</span> Manage Schedule</a></li>
+                </ul>
+                <div class="sidebar-section-title">Calendar Sync</div>
+                <div style="padding: 10px 16px;">
+                    <button id="connect-calendar-btn" class="btn btn-secondary btn-sm btn-block">🔗 Sync Google Calendar</button>
+                    <p id="calendar-status-text" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 8px; text-align: center;">Not Connected</p>
+                </div>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2 id="welcome-title">Welcome, Doctor</h2>
+                        <p class="page-subtitle">Manage patient arrivals, analyze AI triage reports, and complete prescriptions.</p>
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card teal">
+                        <div class="stat-icon">📅</div>
+                        <div class="stat-value" id="stat-today">0</div>
+                        <div class="stat-label">Appointments Today</div>
+                    </div>
+                    <div class="stat-card coral">
+                        <div class="stat-icon">🚨</div>
+                        <div class="stat-value" id="stat-urgent">0</div>
+                        <div class="stat-label">Urgent Patient Cases</div>
+                    </div>
+                    <div class="stat-card purple">
+                        <div class="stat-icon">✅</div>
+                        <div class="stat-value" id="stat-completed">0</div>
+                        <div class="stat-label">Total Visits Completed</div>
+                    </div>
+                </div>
+
+                <h3>📅 Today's Patient Queue</h3>
+                <div class="table-wrapper" style="margin-top: 16px;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Patient Name</th>
+                                <th>Time</th>
+                                <th>Urgency</th>
+                                <th>Chief Complaint</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="today-queue">
+                            <tr>
+                                <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                                    Loading your queue for today...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Pre-Visit AI Summary Modal -->
+    <div id="summary-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 600px;">
+            <div class="modal-header">
+                <h3>Pre-Visit Patient Summary</h3>
+                <button onclick="closeSummaryModal()" class="modal-close">×</button>
+            </div>
+            <div id="summary-modal-body" class="modal-body"></div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['doctor'])) return;
+            setupNavbar();
+            loadDoctorDashboard();
+            setupCalendarSync();
+        });
+
+        async function loadDoctorDashboard() {
+            const user = getUser();
+            document.getElementById('welcome-title').textContent = `Welcome, Dr. ${user.name}!`;
+
+            // Load Stats
+            const statsRes = await apiGet('/doctor/stats');
+            if (statsRes.stats) {
+                document.getElementById('stat-today').textContent = statsRes.stats.today_appointments;
+                document.getElementById('stat-urgent').textContent = statsRes.stats.urgent_cases;
+                document.getElementById('stat-completed').textContent = statsRes.stats.total_completed;
+            }
+
+            // Load Today's Queue
+            const today = new Date().toISOString().split('T')[0];
+            const apptRes = await apiGet(`/doctor/appointments?date=${today}&status=booked`);
+            
+            const queueBody = document.getElementById('today-queue');
+            if (apptRes.error) {
+                queueBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--accent-coral);">${apptRes.error}</td></tr>`;
+                return;
+            }
+
+            const appts = apptRes.appointments || [];
+            if (appts.length === 0) {
+                queueBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                            No appointments scheduled for today.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            queueBody.innerHTML = appts.map(appt => {
+                const preData = appt.pre_visit_data || {};
+                return `
+                    <tr>
+                        <td style="font-weight: 600; color: var(--text-primary);">👤 ${appt.patient_name}</td>
+                        <td>${formatTime(appt.start_time)} - ${formatTime(appt.end_time)}</td>
+                        <td>${getUrgencyBadge(appt.urgency_level)}</td>
+                        <td>${preData.chief_complaint || appt.symptoms_text || 'Not detailed'}</td>
+                        <td>
+                            <div style="display: flex; gap: var(--space-sm);">
+                                <button onclick="viewTriageReport(${appt.id})" class="btn btn-secondary btn-sm">Triage Report</button>
+                                <a href="/doctor/post_visit.html?id=${appt.id}" class="btn btn-primary btn-sm">Consultation Notes</a>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function viewTriageReport(id) {
+            const modal = document.getElementById('summary-modal');
+            const body = document.getElementById('summary-modal-body');
+            
+            body.innerHTML = '<div style="text-align: center; padding: 20px;"><div class="spinner"></div></div>';
+            modal.classList.add('active');
+
+            const res = await apiGet(`/doctor/appointments/${id}`);
+            if (res.error) {
+                body.innerHTML = `<p style="color: var(--accent-coral); text-align: center;">${res.error}</p>`;
+                return;
+            }
+
+            const appt = res.appointment;
+            const preData = appt.pre_visit_data || {};
+            
+            body.innerHTML = `
+                <div class="summary-card pre-visit">
+                    <div class="summary-header pre-visit">
+                        <div style="font-size: 1.5rem;">🧠</div>
+                        <div>
+                            <h4 style="color: var(--text-primary); text-transform: none; margin: 0;">AI Pre-Visit Assessment</h4>
+                            <p style="font-size: 0.8rem; margin: 0; color: var(--text-muted);">Urgency: ${appt.urgency_level || 'Medium'}</p>
+                        </div>
+                    </div>
+                    <div class="summary-body">
+                        <div class="summary-item">
+                            <h4>🚨 Urgency Level</h4>
+                            ${getUrgencyBadge(appt.urgency_level)}
+                        </div>
+                        <div class="summary-item">
+                            <h4>🎯 Chief Complaint</h4>
+                            <p>${preData.chief_complaint || 'N/A'}</p>
+                        </div>
+                        <div class="summary-item">
+                            <h4>📄 Clinical Summary</h4>
+                            <p>${preData.summary || appt.symptoms_text || 'No description provided.'}</p>
+                        </div>
+                        ${preData.suggested_questions ? `
+                            <div class="summary-item">
+                                <h4>💡 Suggested Questions to Probe</h4>
+                                <ul>
+                                    ${preData.suggested_questions.map(q => `<li>${q}</li>`).join('')}
+                                </ul>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function closeSummaryModal() {
+            document.getElementById('summary-modal').classList.remove('active');
+        }
+
+        async function setupCalendarSync() {
+            const statusRes = await apiGet('/calendar/status');
+            const btn = document.getElementById('connect-calendar-btn');
+            const statusText = document.getElementById('calendar-status-text');
+
+            if (statusRes.connected) {
+                btn.textContent = '🔌 Disconnect Calendar';
+                btn.className = 'btn btn-danger btn-sm btn-block';
+                statusText.textContent = '✅ Connected to Google Calendar';
+                statusText.style.color = 'var(--accent-teal)';
+                
+                btn.onclick = async () => {
+                    if (confirm('Disconnect Google Calendar?')) {
+                        const res = await apiPost('/calendar/disconnect');
+                        if (res.error) showToast(res.error, 'error');
+                        else {
+                            showToast('Disconnected Calendar');
+                            setupCalendarSync();
+                        }
+                    }
+                };
+            } else {
+                btn.textContent = '🔗 Connect Google Calendar';
+                btn.className = 'btn btn-secondary btn-sm btn-block';
+                statusText.textContent = '❌ Calendar Sync Disabled';
+                statusText.style.color = 'var(--accent-coral)';
+
+                btn.onclick = async () => {
+                    const res = await apiGet('/calendar/connect');
+                    if (res.error) showToast(res.error, 'error');
+                    else if (res.auth_url) {
+                        window.location.href = res.auth_url;
+                    }
+                };
+            }
+        }
+    </script>
+</body>
+</html>

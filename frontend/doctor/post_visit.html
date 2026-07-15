@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post-Visit Consultation — MedVibe</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="page-wrapper">
+        <nav class="navbar">
+            <div class="navbar-inner">
+                <a href="/" class="navbar-brand">
+                    <span class="brand-icon">🏥</span> Med<span class="brand-accent">Vibe</span>
+                </a>
+                <div class="navbar-user">
+                    <span class="user-avatar" id="user-avatar">D</span>
+                    <span class="user-name" id="user-name">Dr. Name</span>
+                    <a href="#" id="logout-btn" class="btn btn-secondary btn-sm">Logout</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="dashboard-layout">
+            <aside class="sidebar">
+                <ul class="sidebar-nav">
+                    <li><a href="/doctor/dashboard.html"><span class="nav-icon">📊</span> Dashboard</a></li>
+                    <li><a href="/doctor/appointments.html" class="active"><span class="nav-icon">📅</span> Manage Schedule</a></li>
+                </ul>
+            </aside>
+
+            <main class="main-content animate-fade-in">
+                <div class="section-header">
+                    <div>
+                        <h2>👨‍⚕️ Post-Visit Consultation Notes</h2>
+                        <p class="page-subtitle">Submit diagnostic outcomes and medication regimens.</p>
+                    </div>
+                </div>
+
+                <div class="appointment-detail">
+                    <div>
+                        <!-- Notes submission form -->
+                        <div class="glass-card-static">
+                            <h3>Consultation Form</h3>
+                            <form id="post-visit-form" style="margin-top: 16px;">
+                                <div class="form-group">
+                                    <label class="form-label" for="clinical-notes">Clinical Notes / Diagnosis *</label>
+                                    <textarea id="clinical-notes" class="form-textarea" placeholder="Detail clinical signs, diagnosis, findings, and lifestyle modifications advised..." required></textarea>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="prescription-text">Prescription Details (e.g. Paracetamol 500mg, twice daily for 5 days)</label>
+                                    <textarea id="prescription-text" class="form-textarea" style="min-height: 100px;" placeholder="Medication, Dosage, Frequency (e.g., twice daily, once daily, every 8 hours), and Duration (days)."></textarea>
+                                </div>
+
+                                <div style="display: flex; gap: var(--space-md); margin-top: 32px;">
+                                    <button type="submit" id="submit-notes-btn" class="btn btn-primary" style="flex: 2;">Submit & Complete Consultation</button>
+                                    <a href="/doctor/dashboard.html" class="btn btn-secondary" style="flex: 1; text-align: center;">Cancel</a>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div>
+                        <!-- Left-hand Patient info panel -->
+                        <div class="glass-card-static" style="margin-bottom: 24px;">
+                            <h4 style="color: var(--accent-teal); margin-bottom: 16px;">Patient Profile</h4>
+                            <div id="patient-summary-info">
+                                <p style="color: var(--text-muted);">Loading patient file details...</p>
+                            </div>
+                        </div>
+
+                        <!-- Pre-Visit AI Triage Display -->
+                        <div id="ai-triage-panel"></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        let appointmentId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!requireAuth(['doctor'])) return;
+            setupNavbar();
+
+            const params = new URLSearchParams(window.location.search);
+            appointmentId = params.get('id');
+
+            if (!appointmentId) {
+                showToast('Appointment ID missing', 'error');
+                setTimeout(() => window.location.href = '/doctor/dashboard.html', 1000);
+                return;
+            }
+
+            loadAppointmentData();
+            document.getElementById('post-visit-form').addEventListener('submit', handleSubmitNotes);
+        });
+
+        async function loadAppointmentData() {
+            const res = await apiGet(`/doctor/appointments/${appointmentId}`);
+            if (res.error) {
+                showToast(res.error, 'error');
+                return;
+            }
+
+            const appt = res.appointment;
+            
+            // Patient Profile Panel
+            document.getElementById('patient-summary-info').innerHTML = `
+                <div class="detail-field"><div class="detail-label">Name</div><div class="detail-value">👤 ${appt.patient_name}</div></div>
+                <div class="detail-field"><div class="detail-label">Email Address</div><div class="detail-value">${appt.patient_email || 'N/A'}</div></div>
+                <div class="detail-field"><div class="detail-label">Reported Symptoms</div><div class="detail-value" style="font-style: italic; font-size: 0.95rem;">"${appt.symptoms_text || 'No description provided.'}"</div></div>
+            `;
+
+            // AI Triage panel
+            const preData = appt.pre_visit_data || {};
+            const triagePanel = document.getElementById('ai-triage-panel');
+            triagePanel.innerHTML = `
+                <div class="summary-card pre-visit">
+                    <div class="summary-header pre-visit">
+                        <div style="font-size: 1.5rem;">🧠</div>
+                        <div>
+                            <h4 style="color: var(--text-primary); text-transform: none; margin: 0;">AI Pre-Visit Assessment</h4>
+                            <p style="font-size: 0.8rem; margin: 0; color: var(--text-muted);">Triaged Level: ${appt.urgency_level || 'Medium'}</p>
+                        </div>
+                    </div>
+                    <div class="summary-body">
+                        <div class="summary-item">
+                            <h4>🚨 Urgency Level</h4>
+                            ${getUrgencyBadge(appt.urgency_level)}
+                        </div>
+                        <div class="summary-item">
+                            <h4>🎯 Chief Complaint</h4>
+                            <p>${preData.chief_complaint || 'N/A'}</p>
+                        </div>
+                        <div class="summary-item">
+                            <h4>📄 Clinical Summary</h4>
+                            <p>${preData.summary || appt.symptoms_text || 'Pending Summary'}</p>
+                        </div>
+                        ${preData.suggested_questions ? `
+                            <div class="summary-item">
+                                <h4>💡 Probe Questions</h4>
+                                <ul>
+                                    ${preData.suggested_questions.map(q => `<li>${q}</li>`).join('')}
+                                </ul>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function handleSubmitNotes(e) {
+            e.preventDefault();
+
+            const notes = document.getElementById('clinical-notes').value.trim();
+            const prescription = document.getElementById('prescription-text').value.trim();
+            const btn = document.getElementById('submit-notes-btn');
+
+            if (!notes) {
+                showToast('Please submit clinical observations', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Parsing prescriptions & sending summaries...';
+
+            const res = await apiPut(`/doctor/appointments/${appointmentId}/complete`, {
+                notes: notes,
+                prescription: prescription
+            });
+
+            if (res.error) {
+                showToast(res.error, 'error');
+                btn.disabled = false;
+                btn.innerHTML = 'Submit & Complete Consultation';
+            } else {
+                showToast('Consultation completed successfully! Reminders queued.', 'success');
+                setTimeout(() => {
+                    window.location.href = '/doctor/dashboard.html';
+                }, 1000);
+            }
+        }
+    </script>
+</body>
+</html>
